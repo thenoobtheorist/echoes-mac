@@ -99,10 +99,11 @@ private struct NotificationSurfaceModifier: ViewModifier {
         content
             .background(
                 shape
-                    .fill(obsidian.opacity(0.88))
+                    .fill(.ultraThinMaterial)
+                    .overlay(shape.fill(obsidian.opacity(0.42)))
                     .overlay(
                         shape
-                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                            .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
                     )
                     .shadow(color: Color.black.opacity(0.35), radius: 14, x: 0, y: 6)
             )

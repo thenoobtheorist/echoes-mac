@@ -36,16 +36,16 @@ public struct DialerView: View {
         HStack {
             Label("Dial Number", systemImage: "phone.arrow.up.right")
                 .font(.system(size: 12.5, weight: .semibold, design: .rounded))
-                .foregroundColor(.white.opacity(0.85))
+                .foregroundColor(.white.opacity(0.9))
 
             Spacer()
 
             Button(action: { appState.closeDialer() }) {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.white.opacity(0.75))
-                    .frame(width: 22, height: 22)
-                    .background(Color.white.opacity(0.12), in: Circle())
+                    .foregroundColor(.white.opacity(0.85))
+                    .frame(width: 24, height: 24)
+                    .modifier(GlassControlModifier(shape: Circle(), tint: nil))
             }
             .buttonStyle(.plain)
             .help("Close Dialer")
@@ -53,7 +53,8 @@ public struct DialerView: View {
     }
 
     private var numberField: some View {
-        HStack(spacing: 8) {
+        let fieldShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return HStack(spacing: 8) {
             TextField("+15550148920", text: Binding(
                 get: { appState.dialerNumber },
                 set: { appState.dialerNumber = AppState.sanitizePhoneNumber($0) }
@@ -69,22 +70,19 @@ public struct DialerView: View {
                 Button(action: { appState.dialerNumber = "" }) {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 14))
-                        .foregroundColor(.white.opacity(0.5))
+                        .foregroundColor(.white.opacity(0.6))
                 }
                 .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
-        )
+        .modifier(GlassControlModifier(shape: fieldShape, tint: nil, interactive: false))
     }
 
     private var keypad: some View {
-        VStack(spacing: 8) {
+        let keyShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        return VStack(spacing: 8) {
             ForEach(keypadRows, id: \.self) { row in
                 HStack(spacing: 8) {
                     ForEach(row, id: \.self) { key in
@@ -94,7 +92,7 @@ public struct DialerView: View {
                                 .foregroundColor(.white)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 38)
-                                .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .modifier(GlassControlModifier(shape: keyShape, tint: nil))
                         }
                         .buttonStyle(.plain)
                     }
@@ -107,7 +105,7 @@ public struct DialerView: View {
         VStack(alignment: .leading, spacing: 5) {
             Text("RECENT")
                 .font(.system(size: 10, weight: .bold, design: .rounded))
-                .foregroundColor(.white.opacity(0.5))
+                .foregroundColor(.white.opacity(0.55))
                 .tracking(0.8)
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -116,10 +114,10 @@ public struct DialerView: View {
                         Button(action: { appState.dialerNumber = number }) {
                             Text(number)
                                 .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                .foregroundColor(.white.opacity(0.9))
+                                .foregroundColor(.white.opacity(0.92))
                                 .padding(.horizontal, 9)
                                 .padding(.vertical, 5)
-                                .background(Color.white.opacity(0.1), in: Capsule())
+                                .modifier(GlassControlModifier(shape: Capsule(), tint: nil))
                         }
                         .buttonStyle(.plain)
                     }
@@ -129,7 +127,8 @@ public struct DialerView: View {
     }
 
     private var callButton: some View {
-        Button(action: placeCall) {
+        let buttonShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return Button(action: placeCall) {
             HStack(spacing: 8) {
                 Image(systemName: "phone.fill")
                     .font(.system(size: 14, weight: .bold))
@@ -139,9 +138,12 @@ public struct DialerView: View {
             .foregroundColor(.white)
             .frame(maxWidth: .infinity)
             .frame(height: 40)
-            .background(
-                canDial ? emerald : emerald.opacity(0.35),
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .modifier(
+                GlassControlModifier(
+                    shape: buttonShape,
+                    tint: canDial ? emerald.opacity(0.65) : emerald.opacity(0.25),
+                    interactive: canDial
+                )
             )
         }
         .buttonStyle(.plain)
@@ -174,6 +176,48 @@ public struct DialerView: View {
     }
 }
 
+private struct GlassControlModifier<S: InsettableShape>: ViewModifier {
+    let shape: S
+    let tint: Color?
+    var interactive: Bool = true
+
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            if let tint {
+                content.glassEffect(
+                    interactive ? .regular.tint(tint).interactive() : .regular.tint(tint),
+                    in: shape
+                )
+            } else {
+                content.glassEffect(
+                    interactive ? .regular.interactive() : .regular,
+                    in: shape
+                )
+            }
+        } else {
+            fallbackControl(content)
+        }
+        #else
+        fallbackControl(content)
+        #endif
+    }
+
+    private func fallbackControl(_ content: Content) -> some View {
+        content
+            .background {
+                if let tint {
+                    shape.fill(tint)
+                } else {
+                    shape.fill(.ultraThinMaterial)
+                }
+            }
+            .overlay(
+                shape.strokeBorder(Color.white.opacity(0.18), lineWidth: 0.9)
+            )
+    }
+}
+
 private struct DialerSurfaceModifier: ViewModifier {
     let emerald: Color
     let obsidian: Color
@@ -183,11 +227,7 @@ private struct DialerSurfaceModifier: ViewModifier {
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
             content
-                .glassEffect(.regular.tint(obsidian.opacity(0.45)), in: shape)
-                .overlay(
-                    shape
-                        .strokeBorder(emerald.opacity(0.22), lineWidth: 1)
-                )
+                .glassEffect(.regular.tint(obsidian.opacity(0.25)), in: shape)
         } else {
             fallbackSurface(content, shape: shape)
         }
@@ -200,7 +240,8 @@ private struct DialerSurfaceModifier: ViewModifier {
         content
             .background(
                 shape
-                    .fill(obsidian.opacity(0.92))
+                    .fill(.ultraThinMaterial)
+                    .overlay(shape.fill(obsidian.opacity(0.42)))
                     .overlay(
                         shape
                             .strokeBorder(emerald.opacity(0.32), lineWidth: 1.1)

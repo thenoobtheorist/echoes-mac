@@ -22,6 +22,7 @@ public final class AppState: ObservableObject {
 
     private let server: BonjourCallServer
     private let bluetoothBridge: BluetoothAudioBridge
+    private let notificationManager: NotificationManager
     private var hudController: HUDWindowController?
     private var durationTimer: Timer?
     private var notificationDismissTimer: Timer?
@@ -29,10 +30,12 @@ public final class AppState: ObservableObject {
 
     public init(
         server: BonjourCallServer = BonjourCallServer(),
-        bluetoothBridge: BluetoothAudioBridge = BluetoothAudioBridge()
+        bluetoothBridge: BluetoothAudioBridge = BluetoothAudioBridge(),
+        notificationManager: NotificationManager = NotificationManager()
     ) {
         self.server = server
         self.bluetoothBridge = bluetoothBridge
+        self.notificationManager = notificationManager
         self.recentNumbers = UserDefaults.standard.stringArray(forKey: Self.recentNumbersKey) ?? []
         configureServerCallbacks()
     }
@@ -42,6 +45,12 @@ public final class AppState: ObservableObject {
     }
 
     public func startServices() {
+        notificationManager.configure { [weak self] key in
+            Task { @MainActor [weak self] in
+                self?.dismissNotification(notificationKey: key, sendToPeer: true)
+            }
+        }
+        notificationManager.requestAuthorization()
         server.start(port: BonjourCallServer.defaultPort)
         refreshBluetoothDevices()
     }
@@ -140,20 +149,26 @@ public final class AppState: ObservableObject {
         resetToIdle()
     }
 
-    public func dismissNotification(sendToPeer: Bool = true) {
+    public func dismissNotification(notificationKey: String? = nil, sendToPeer: Bool = true) {
         notificationDismissTimer?.invalidate()
         notificationDismissTimer = nil
 
-        if sendToPeer, let notification = activeNotification {
-            let packet = CallPacket(
-                type: .dismissNotification,
-                notificationKey: notification.notificationKey
-            )
-            server.broadcast(packet)
+        let targetKey = notificationKey ?? activeNotification?.notificationKey
+        if let key = targetKey {
+            notificationManager.remove(notificationKey: key)
+            if sendToPeer {
+                let packet = CallPacket(
+                    type: .dismissNotification,
+                    notificationKey: key
+                )
+                server.broadcast(packet)
+            }
         }
 
-        activeNotification = nil
-        hudController?.hideNotification()
+        if notificationKey == nil || activeNotification?.notificationKey == notificationKey {
+            activeNotification = nil
+            hudController?.hideNotification()
+        }
     }
 
     public func handleIncomingPacket(_ packet: CallPacket) {
@@ -203,9 +218,7 @@ public final class AppState: ObservableObject {
 
         case .dismissNotification:
             if let key = packet.notificationKey {
-                if activeNotification?.notificationKey == key {
-                    dismissNotification(sendToPeer: false)
-                }
+                dismissNotification(notificationKey: key, sendToPeer: false)
             } else {
                 dismissNotification(sendToPeer: false)
             }
@@ -241,11 +254,15 @@ public final class AppState: ObservableObject {
     private func presentNotification(_ notification: MirroredNotification) {
         notificationDismissTimer?.invalidate()
         activeNotification = notification
-        hudController?.showNotification()
 
-        notificationDismissTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: false) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.dismissNotification(sendToPeer: false)
+        if notificationManager.isAvailable {
+            notificationManager.post(notification)
+        } else {
+            hudController?.showNotification()
+            notificationDismissTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: false) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.dismissNotification(sendToPeer: false)
+                }
             }
         }
     }

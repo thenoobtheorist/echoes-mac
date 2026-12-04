@@ -190,7 +190,8 @@ private struct HUDSurfaceModifier: ViewModifier {
         return content
             .background(
                 Capsule(style: .continuous)
-                    .fill(obsidian.opacity(0.88))
+                    .fill(.ultraThinMaterial)
+                    .overlay(Capsule(style: .continuous).fill(obsidian.opacity(0.42)))
                     .overlay(
                         Capsule(style: .continuous)
                             .strokeBorder(accent.opacity(0.55), lineWidth: 1.2)
