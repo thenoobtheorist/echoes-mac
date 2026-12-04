@@ -180,6 +180,7 @@ private struct DialerSurfaceModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
             content
                 .glassEffect(.regular.tint(obsidian.opacity(0.45)), in: shape)
@@ -188,16 +189,23 @@ private struct DialerSurfaceModifier: ViewModifier {
                         .strokeBorder(emerald.opacity(0.22), lineWidth: 1)
                 )
         } else {
-            content
-                .background(
-                    shape
-                        .fill(obsidian.opacity(0.92))
-                        .overlay(
-                            shape
-                                .strokeBorder(emerald.opacity(0.32), lineWidth: 1.1)
-                        )
-                        .shadow(color: Color.black.opacity(0.45), radius: 18, x: 0, y: 8)
-                )
+            fallbackSurface(content, shape: shape)
         }
+        #else
+        fallbackSurface(content, shape: shape)
+        #endif
+    }
+
+    private func fallbackSurface(_ content: Content, shape: RoundedRectangle) -> some View {
+        content
+            .background(
+                shape
+                    .fill(obsidian.opacity(0.92))
+                    .overlay(
+                        shape
+                            .strokeBorder(emerald.opacity(0.32), lineWidth: 1.1)
+                    )
+                    .shadow(color: Color.black.opacity(0.45), radius: 18, x: 0, y: 8)
+            )
     }
 }

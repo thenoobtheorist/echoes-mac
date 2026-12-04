@@ -83,20 +83,28 @@ private struct NotificationSurfaceModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
             content
                 .glassEffect(.regular.tint(obsidian.opacity(0.35)), in: shape)
         } else {
-            content
-                .background(
-                    shape
-                        .fill(obsidian.opacity(0.88))
-                        .overlay(
-                            shape
-                                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
-                        )
-                        .shadow(color: Color.black.opacity(0.35), radius: 14, x: 0, y: 6)
-                )
+            fallbackSurface(content, shape: shape)
         }
+        #else
+        fallbackSurface(content, shape: shape)
+        #endif
+    }
+
+    private func fallbackSurface(_ content: Content, shape: RoundedRectangle) -> some View {
+        content
+            .background(
+                shape
+                    .fill(obsidian.opacity(0.88))
+                    .overlay(
+                        shape
+                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                    )
+                    .shadow(color: Color.black.opacity(0.35), radius: 14, x: 0, y: 6)
+            )
     }
 }

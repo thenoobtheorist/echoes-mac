@@ -158,6 +158,7 @@ private struct HUDSurfaceModifier: ViewModifier {
     let obsidian: Color
 
     func body(content: Content) -> some View {
+        #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
             let tint: Color = switch status {
             case .active:
@@ -170,24 +171,31 @@ private struct HUDSurfaceModifier: ViewModifier {
             content
                 .glassEffect(.regular.tint(tint), in: .capsule)
         } else {
-            let accent: Color = switch status {
-            case .active:
-                emerald
-            case .outgoing:
-                gold
-            case .ringing, .idle:
-                crimson
-            }
-            content
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(obsidian.opacity(0.88))
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .strokeBorder(accent.opacity(0.55), lineWidth: 1.2)
-                        )
-                        .shadow(color: accent.opacity(0.22), radius: 14, x: 0, y: 6)
-                )
+            fallbackSurface(content)
         }
+        #else
+        fallbackSurface(content)
+        #endif
+    }
+
+    private func fallbackSurface(_ content: Content) -> some View {
+        let accent: Color = switch status {
+        case .active:
+            emerald
+        case .outgoing:
+            gold
+        case .ringing, .idle:
+            crimson
+        }
+        return content
+            .background(
+                Capsule(style: .continuous)
+                    .fill(obsidian.opacity(0.88))
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(accent.opacity(0.55), lineWidth: 1.2)
+                    )
+                    .shadow(color: accent.opacity(0.22), radius: 14, x: 0, y: 6)
+            )
     }
 }
