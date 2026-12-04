@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   release:
-    name: Build & Release EchoesMac (Apple Silicon)
+    name: Build & Release EchoesMac DMG (Apple Silicon)
     runs-on: macos-15
 
     steps:
@@ -27,22 +27,73 @@ jobs:
         id: meta
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "tag=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
+            TAG="${{ github.event.inputs.tag }}"
           else
-            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            TAG="${GITHUB_REF_NAME}"
           fi
+          VERSION="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Build release binary
         run: swift build -c release
 
-      - name: Package EchoesMac
+      - name: Create EchoesMac.app bundle & DMG
         run: |
-          mkdir -p dist/EchoesMac
-          cp .build/release/EchoesMac dist/EchoesMac/
-          cp README.md LICENSE dist/EchoesMac/
+          TAG="${{ steps.meta.outputs.tag }}"
+          VERSION="${{ steps.meta.outputs.version }}"
+          APP_DIR="dist/dmg_root/EchoesMac.app"
+
+          mkdir -p "$APP_DIR/Contents/MacOS"
+          mkdir -p "$APP_DIR/Contents/Resources"
+          cp .build/release/EchoesMac "$APP_DIR/Contents/MacOS/EchoesMac"
+
+          cat > "$APP_DIR/Contents/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleDevelopmentRegion</key>
+            <string>en</string>
+            <key>CFBundleExecutable</key>
+            <string>EchoesMac</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.echoes.mac</string>
+            <key>CFBundleInfoDictionaryVersion</key>
+            <string>6.0</string>
+            <key>CFBundleName</key>
+            <string>EchoesMac</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleShortVersionString</key>
+            <string>${VERSION}</string>
+            <key>CFBundleVersion</key>
+            <string>${VERSION}</string>
+            <key>LSMinimumSystemVersion</key>
+            <string>14.0</string>
+            <key>LSUIElement</key>
+            <true/>
+            <key>NSLocalNetworkUsageDescription</key>
+            <string>EchoesMac uses local network Bonjour discovery (_echoes._tcp) to connect to your phone.</string>
+            <key>NSBonjourServices</key>
+            <array>
+              <string>_echoes._tcp</string>
+            </array>
+            <key>NSBluetoothAlwaysUsageDescription</key>
+            <string>EchoesMac uses Bluetooth Hands-Free Profile (HFP) to route call audio.</string>
+          </dict>
+          </plist>
+          PLIST
+
+          codesign --force --deep --sign - "$APP_DIR"
+
+          ln -s /Applications dist/dmg_root/Applications
+          cp README.md LICENSE dist/dmg_root/
+
+          DMG_NAME="EchoesMac-${TAG}-macos-arm64.dmg"
+          hdiutil create -volname "EchoesMac" -srcfolder dist/dmg_root -ov -format UDZO "dist/${DMG_NAME}"
           cd dist
-          zip -r "EchoesMac-${{ steps.meta.outputs.tag }}-macos-arm64.zip" EchoesMac
-          shasum -a 256 "EchoesMac-${{ steps.meta.outputs.tag }}-macos-arm64.zip" > "EchoesMac-${{ steps.meta.outputs.tag }}-macos-arm64.zip.sha256"
+          shasum -a 256 "${DMG_NAME}" > "${DMG_NAME}.sha256"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -51,5 +102,5 @@ jobs:
           name: EchoesMac ${{ steps.meta.outputs.tag }}
           generate_release_notes: true
           files: |
-            dist/EchoesMac-${{ steps.meta.outputs.tag }}-macos-arm64.zip
-            dist/EchoesMac-${{ steps.meta.outputs.tag }}-macos-arm64.zip.sha256
+            dist/EchoesMac-${{ steps.meta.outputs.tag }}-macos-arm64.dmg
+            dist/EchoesMac-${{ steps.meta.outputs.tag }}-macos-arm64.dmg.sha256
